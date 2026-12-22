@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>課程 AI 應用情形調查</title>
+<style>
+  :root { --ink:#1d2b30; --sub:#58686e; --line:#d5dee0; --bg:#f3f6f6; --main:#1f4e5f; --tint:#e6eef0; --ok:#256b45; --err:#a8321f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:28px 16px 130px; }
+  h1 { font-size:25px; line-height:1.35; margin:0 0 10px; }
+  p { margin:0 0 10px; }
+  .deadline { font-weight:700; color:var(--main); }
+  .sub { color:var(--sub); font-size:14px; }
+  .finder { margin-top:22px; }
+  .finder select { min-height:48px; margin-bottom:8px; }
+  .finder label { display:block; font-weight:700; margin-bottom:6px; }
+  select, textarea { width:100%; font:inherit; color:inherit; padding:11px 12px; border:1px solid #9fb0b5; border-radius:6px; background:#fff; }
+  :focus-visible { outline:3px solid #6fa9bd; outline-offset:1px; }
+  .finder h2 { font-size:16px; margin:22px 0 8px; }
+  .names { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px; margin-bottom:12px; }
+  .names button { font:inherit; color:inherit; min-height:46px; padding:8px 6px; background:#fff; border:1px solid #9fb0b5; border-radius:6px; cursor:pointer; overflow-wrap:anywhere; }
+  .names button:hover { background:var(--tint); border-color:var(--main); }
+  .names .done { color:var(--ok); border-color:#a9cdb8; background:#f1f8f4; }
+  .who { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; margin:26px 0 12px; }
+  .who h2 { font-size:20px; margin:0; }
+  .link { border:0; background:none; padding:4px 0; font:inherit; color:var(--main); text-decoration:underline; cursor:pointer; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px; margin-bottom:16px; }
+  .card.bad { border-color:var(--err); }
+  .card h3 { font-size:18px; line-height:1.4; margin:0; }
+  .state { font-size:14px; margin:4px 0 0; color:var(--ok); }
+  .state.edit { color:#80560a; }
+  fieldset { border:0; margin:14px 0 0; padding:0; min-width:0; }
+  legend { padding:0; font-weight:700; font-size:15px; color:var(--main); }
+  .opt { display:flex; gap:10px; align-items:flex-start; padding:7px 0; cursor:pointer; }
+  .opt input { width:20px; height:20px; margin:3px 0 0; flex:none; accent-color:var(--main); }
+  .card textarea { margin:2px 0 6px 30px; width:calc(100% - 30px); min-height:64px; display:block; }
+  .card .copy { margin-top:10px; }
+  .msg { color:var(--err); margin:8px 0 0; font-weight:700; font-size:15px; }
+  .msg:empty { display:none; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); }
+  .bar div { max-width:760px; margin:0 auto; padding:12px 16px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
+  .bar button { flex:none; font:inherit; font-weight:700; color:#fff; background:var(--main); border:0; border-radius:6px; padding:11px 26px; cursor:pointer; }
+  .bar button:disabled { background:#93a5ab; cursor:default; }
+  #barText.err { color:var(--err); } #barText.ok { color:var(--ok); font-weight:700; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+<div id="ready" hidden>
+  <h1 id="title"></h1>
+  <p id="intro"></p>
+  <p>請於 <span class="deadline" id="deadline"></span> 前回覆，非常感謝老師的支持與協助！</p>
+  <p class="msg" id="closed" hidden>本調查已停止收件，目前僅供查看。</p>
+
+  <section class="finder" id="finder">
+    <label for="dept">1. 請選擇您授課的學系</label>
+    <select id="dept"></select>
+    <p class="sub">在多個學系授課的老師，選任一個即可，下一步會列出您的全部課程。</p>
+    <div id="step2" hidden>
+      <h2 id="nameHead">2. 請點選您的姓名</h2>
+      <div class="names" id="names"></div>
+      <p class="sub">✓ 表示課程已全部回覆，仍可點入修改。找不到姓名時，請改選其他授課學系，或洽承辦人員。</p>
+    </div>
+  </section>
+
+  <section id="work" hidden>
+    <div class="who"><h2 id="whoName"></h2><button class="link" id="switch" type="button">不是您？重新選擇</button></div>
+    <div id="cards"></div>
+  </section>
+</div>
+  <p class="sub" id="loading" role="status">載入中，約需數秒…</p>
+  <p class="msg" id="loadErr"></p>
+</main>
+<div class="bar" id="bar" hidden><div><span id="barText" role="status"></span><button type="button" id="send">送出</button></div></div>
+
+<script>
+/* ★ 只需要改這一行：貼上 Apps Script 部署後 /exec 結尾的網址 */
+var API_URL = 'https://script.google.com/a/macros/mail.ntcu.edu.tw/s/AKfycbw8LtWeupDfv6L6wEGT2NY_hglbHiyrkkawbO8bNObdnMVnzXKQwdvnwTnALuepvJhqCA/exec';
+
+var D;
+var $ = function (id) { return document.getElementById(id); };
+var me = '', list = [], busy = false;
+
+/* 不帶任何 Google 登入資訊，所以不會跳出登入或授權畫面 */
+function api(fn, args, ok, fail) {
+  fetch(API_URL, { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn: fn, args: args }) })
+    .then(function (r) { return r.json(); })
+    .catch(function () { return { error: '連線失敗，請檢查網路後再試一次。' }; })
+    .then(function (j) { if (j.error) fail(j.error); else ok(j.ok); });
+}
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+var byStroke = new Intl.Collator('zh-Hant-TW-u-co-stroke').compare;
+
+function fillDepts() {
+  var sel = $('dept'), first = el('option', '', '請選擇學系');
+  first.value = '';
+  sel.appendChild(first);
+  D.depts.forEach(function (g) {
+    var og = document.createElement('optgroup');
+    og.label = g[0];
+    g[1].forEach(function (d) { var o = el('option', '', d); o.value = d; og.appendChild(o); });
+    sel.appendChild(og);
+  });
+  sel.onchange = showNames;
+}
+
+function showNames() {
+  var d = $('dept').value, box = $('names');
+  box.textContent = '';
+  $('loadErr').textContent = '';
+  $('step2').hidden = !d;
+  if (!d) return;
+  D.teachers.filter(function (t) { return t[1].indexOf(d) >= 0; })
+    .sort(function (a, b) { return byStroke(a[0], b[0]); })
+    .forEach(function (t) {
+      var done = t[3] === t[2], b = el('button', done ? 'done' : '', t[0] + (done ? ' ✓' : ''));
+      b.type = 'button';
+      b.onclick = function () { choose(t[0]); };
+      box.appendChild(b);
+    });
+}
+
+$('switch').onclick = function () {
+  if (list.some(changed) && !this.dataset.sure) {
+    this.dataset.sure = '1';
+    this.textContent = '尚有未送出的勾選，再按一次放棄並重選';
+    return;
+  }
+  me = ''; list = [];
+  $('work').hidden = $('bar').hidden = true;
+  $('finder').hidden = false;
+  showNames();
+  $('dept').focus();
+  window.scrollTo(0, 0);
+};
+
+function choose(name) {
+  me = name;
+  $('finder').hidden = true;
+  $('loadErr').textContent = '';
+  $('loading').hidden = false;
+  api('getMyCourses', [name], function (rows) {
+    $('loading').hidden = true;
+    if (!rows.length) { fail('查無這位老師的課程，請重新選擇。'); return; }
+    list = rows.map(fresh);
+    $('whoName').textContent = name + ' 老師，本學期共 ' + rows.length + ' 門課';
+    $('switch').textContent = '不是您？重新選擇';
+    delete $('switch').dataset.sure;
+    $('work').hidden = false;
+    $('bar').hidden = !D.open;
+    draw(); status();
+    window.scrollTo(0, 0);
+  }, function (msg) { $('loading').hidden = true; fail(msg); });
+}
+function fail(text) { $('loadErr').textContent = text; $('finder').hidden = false; }
+
+function fresh(c) { return { c: c, items: c.items.slice(), note: c.note, err: '' }; }
+function same(a, b) { return a.slice().sort().join() === b.slice().sort().join(); }
+function changed(x) { return !same(x.items, x.c.items) || (x.items.indexOf('other') >= 0 && x.note.trim() !== x.c.note.trim()); }
+
+function draw() {
+  var box = $('cards');
+  box.textContent = '';
+  list.forEach(function (x, i) { box.appendChild(card(x, i)); });
+}
+function redraw(i) { $('cards').replaceChild(card(list[i], i), $('cards').children[i]); }
+
+function card(x, i) {
+  var c = x.c, a = el('article', 'card' + (x.err ? ' bad' : ''));
+  a.appendChild(el('h3', '', c.name));
+  a.appendChild(el('div', 'sub', [c.program, c.grade.split('').join('、') + ' 年級', c.code, '修課 ' + c.students + ' 人'].join('｜')));
+  if (c.teacher.indexOf(',') >= 0) a.appendChild(el('div', 'sub', '共同授課：' + c.teacher.split(',').join('、') + '（由一位老師代表回覆即可）'));
+  if (changed(x) && c.at) a.appendChild(el('p', 'state edit', '已修改，尚未送出'));
+  else if (c.at) a.appendChild(el('p', 'state', '✓ 已由 ' + c.by + ' 老師於 ' + c.at.slice(0, 16) + ' 回覆，可再修改'));
+
+  var group = null, fs;
+  D.items.forEach(function (it) {
+    if (it.group !== group) {
+      group = it.group;
+      fs = el('fieldset');
+      fs.appendChild(el('legend', '', group));
+      a.appendChild(fs);
+    }
+    var lab = el('label', 'opt'), cb = el('input');
+    cb.type = 'checkbox';
+    cb.id = c.id + '_' + it.key;
+    cb.checked = x.items.indexOf(it.key) >= 0;
+    cb.disabled = !D.open;
+    cb.onchange = function () { toggle(i, it.key, cb.checked); };
+    lab.appendChild(cb);
+    lab.appendChild(el('span', '', it.label));
+    fs.appendChild(lab);
+    if (it.key === 'other' && cb.checked) {
+      var t = el('textarea');
+      t.value = x.note;
+      t.id = c.id + '_note';
+      t.maxLength = D.noteMax;
+      t.disabled = !D.open;
+      t.placeholder = '請簡述';
+      t.setAttribute('aria-label', '其他，請簡述');
+      t.oninput = function () { x.note = t.value; status(); };
+      fs.appendChild(t);
+    }
+  });
+  a.appendChild(el('p', 'msg', x.err));
+
+  if (D.open && x.items.length && list.some(function (o) { return !o.items.length; })) {
+    var b = el('button', 'link copy', '將這門課的勾選套用到其他尚未勾選的課程');
+    b.type = 'button';
+    b.onclick = function () {
+      var n = 0;
+      list.forEach(function (o) {
+        if (o.items.length) return;
+        o.items = x.items.slice(); o.note = x.note; o.err = ''; n++;
+      });
+      draw(); status('已套用到 ' + n + ' 門課，確認後請按送出', 'ok');
+    };
+    a.appendChild(b);
+  }
+  return a;
+}
+
+function toggle(i, key, on) {
+  var x = list[i], hadAny = list.map(function (o) { return !!o.items.length; }).join();
+  if (!on) x.items = x.items.filter(function (k) { return k !== key; });
+  else if (key === 'none') x.items = ['none'];
+  else x.items = x.items.filter(function (k) { return k !== 'none'; }).concat(key);
+  x.err = '';
+  /* 是否顯示「套用」按鈕取決於其他課程，有變動才整頁重畫 */
+  if (list.map(function (o) { return !!o.items.length; }).join() !== hadAny) draw(); else redraw(i);
+  var f = $(x.c.id + (key === 'other' && on ? '_note' : '_' + key));
+  if (f) f.focus({ preventScroll: true });
+  status();
+}
+
+function status(text, cls) {
+  var done = list.filter(function (x) { return x.items.length; }).length, dirty = list.filter(changed).length;
+  $('barText').className = cls || '';
+  $('barText').textContent = text || ('已勾選 ' + done + '／' + list.length + ' 門' + (dirty ? '，' + dirty + ' 門待送出' : ''));
+  $('send').disabled = busy || !dirty;
+}
+
+$('send').onclick = function () {
+  var todo = list.filter(changed), bad = -1;
+  list.forEach(function (x, i) {
+    x.err = '';
+    if (!changed(x)) return;
+    if (!x.items.length) x.err = '請至少勾選一項；若未使用請勾選「本課程目前未使用 AI 工具」。';
+    else if (x.items.indexOf('other') >= 0 && !x.note.trim()) x.err = '勾選「其他」時請簡述內容。';
+    if (x.err && bad < 0) bad = i;
+  });
+  draw();
+  if (bad >= 0) {
+    status('有課程需要補充，請見紅框處', 'err');
+    $('cards').children[bad].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  busy = true; status('送出中…');
+  var answers = todo.map(function (x) { return { id: x.c.id, items: x.items, note: x.note, at: x.c.at }; });
+  api('submitAnswers', [me, answers], function (r) {
+    busy = false;
+    var keep = {};
+    list.forEach(function (x) { keep[x.c.id] = x; });
+    list = r.courses.map(function (c) {
+      var x = fresh(c), old = keep[c.id];
+      if (r.conflicts.indexOf(c.id) >= 0) x.err = '這門課剛由 ' + c.by + ' 老師回覆，以下為最新內容；如需更動請修改後再送出。';
+      else if (old && r.saved.indexOf(c.id) < 0) { x.items = old.items; x.note = old.note; }
+      return x;
+    });
+    draw();
+    D.teachers.forEach(function (t) { if (t[0] === me) t[3] = list.filter(function (x) { return x.c.at; }).length; });
+    var left = list.filter(function (x) { return !x.c.at; }).length;
+    if (r.conflicts.length) status('已送出 ' + r.saved.length + ' 門；' + r.conflicts.length + ' 門請確認紅框處', 'err');
+    else status('已送出 ' + r.saved.length + ' 門' + (left ? '，還有 ' + left + ' 門未回覆' : '，全部完成，謝謝老師！'), 'ok');
+  }, function (msg) { busy = false; status('未送出：' + msg, 'err'); });
+};
+
+if (!/^https:/.test(API_URL)) {
+  $('loading').textContent = '尚未設定：請在 index.html 的 API_URL 貼上 Apps Script 的 /exec 網址。';
+} else {
+  api('getInit', [], function (d) {
+    D = d;
+    document.title = D.title;
+    $('title').textContent = D.title;
+    $('intro').textContent = D.intro;
+    $('deadline').textContent = D.deadline;
+    $('closed').hidden = D.open;
+    fillDepts();
+    $('loading').hidden = true;
+    $('ready').hidden = false;
+    var t = new URLSearchParams(location.search).get('t');
+    if (t && D.teachers.some(function (x) { return x[0] === t; })) choose(t);
+  }, function (msg) { $('loading').hidden = true; $('loadErr').textContent = msg; });
+}
+</script>
+</body>
+</html>
